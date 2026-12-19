@@ -1,33 +1,30 @@
 SHELL := bash
 WASM := build/hello.wasm
-# Directory holding wasm32-wasi (cp315) builds of native deps such as pydantic_core.
-# These must come BEFORE the venv so they shadow the host x86_64 extensions.
+# wasm32-wasi (cp315 = the CPython that componentize-py embeds) install of all guest deps.
 WASM_SITE ?= build/wasm-site
-VENV_SITE := .venv/lib/python3.14/site-packages
+# Where pip finds the native wheels that PyPI doesn't ship. Once a release is published, use:
+#   --extra-index-url https://jamesstocktonj1.github.io/langchain-python-wheels/simple/
+WHEELS_DIR ?= ../lanchain-python-wheels/dist
+WHEEL_SOURCE ?= --find-links $(WHEELS_DIR)
 
 .PHONY: build bindings run clean
 build: $(WASM)
 
-# Native deps built from source in ../lanchain-python-wheels (cp315 = the CPython that
-# componentize-py embeds). Unpacked into WASM_SITE, which must precede the venv on the path.
-WHEELS_DIR ?= ../lanchain-python-wheels
-WASM_WHEELS := pydantic-core/out/pydantic_core-*-cp315-*.whl \
-               uuid-utils/out/uuid_utils-*-abi3-*.whl \
-               xxhash/out/xxhash-*-cp315-*.whl \
-               ormsgpack/out/ormsgpack-*-cp315-*.whl \
-               meteorjson/out/meteorjson-*-cp315-*.whl
-
-$(WASM_SITE)/.installed: $(wildcard $(addprefix $(WHEELS_DIR)/,$(WASM_WHEELS)))
-	rm -rf $(WASM_SITE) && mkdir -p $(WASM_SITE)
-	@for w in $(addprefix $(WHEELS_DIR)/,$(WASM_WHEELS)); do \
-	  test -f $$w || { echo "missing wheel: $$w (build ../lanchain-python-wheels first)"; exit 1; }; \
-	  echo "unpack $$w"; python3 -I -m zipfile -e $$w $(WASM_SITE); \
-	done
+# Excluded: jiter (shimmed), zstandard (optional, no wasm wheel), cffi (wheel lacks RECORD,
+# so pip rejects it). --no-deps stops pip pulling them back in; uv.lock lists every dependency.
+$(WASM_SITE)/.installed: uv.lock Makefile $(wildcard $(WHEELS_DIR)/*.whl)
+	rm -rf $(WASM_SITE) && mkdir -p build
+	uv export --frozen --no-dev --no-emit-project --no-hashes \
+	  --no-emit-package jiter --no-emit-package zstandard --no-emit-package cffi \
+	  -o build/wasm-requirements.txt > /dev/null
+	uvx pip install --no-deps --target $(WASM_SITE) --platform wasi_wasm32 \
+	  --python-version 3.15 --implementation cp --abi cp315 --abi abi3 --abi none \
+	  --only-binary=:all: $(WHEEL_SOURCE) -r build/wasm-requirements.txt
 	touch $@
 
 $(WASM): $(WASM_SITE)/.installed $(wildcard src/agentpy/*.py) $(wildcard shims/*.py) pyproject.toml uv.lock $(wildcard wit/*.wit)
 	@mkdir -p build
-	uv run componentize-py -d wit -w hello componentize agentpy.app -p src -p shims -p $(WASM_SITE) -p $(VENV_SITE) -o $@
+	uv run componentize-py -d wit -w hello componentize agentpy.app -p src -p shims -p $(WASM_SITE) -o $@
 
 # Generate typed bindings for editor completion (gitignored)
 bindings:
