@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# componentize-py
+bindings/
+wit/deps/
+
+# secrets passed to the guest by `make run`
+.env
