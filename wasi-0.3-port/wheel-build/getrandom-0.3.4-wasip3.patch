@@ -1,0 +1,36 @@
+diff -ruN a/src/backends/wasi_p3.rs b/src/backends/wasi_p3.rs
+--- a/src/backends/wasi_p3.rs	1970-01-01 00:00:00.000000000 +0000
++++ b/src/backends/wasi_p3.rs	2026-12-19 16:25:35.101148263 +0000
+@@ -0,0 +1,19 @@
++//! WASI 0.3: use wasi-libc's `getentropy` (at most 256 bytes per call).
++use crate::Error;
++use core::mem::MaybeUninit;
++
++pub use crate::util::{inner_u32, inner_u64};
++
++extern "C" {
++    fn getentropy(buf: *mut u8, len: usize) -> i32;
++}
++
++#[inline]
++pub fn fill_inner(dest: &mut [MaybeUninit<u8>]) -> Result<(), Error> {
++    for chunk in dest.chunks_mut(256) {
++        if unsafe { getentropy(chunk.as_mut_ptr().cast(), chunk.len()) } != 0 {
++            return Err(Error::UNEXPECTED);
++        }
++    }
++    Ok(())
++}
+diff -ruN a/src/backends.rs b/src/backends.rs
+--- a/src/backends.rs	2026-12-19 16:25:35.093026185 +0000
++++ b/src/backends.rs	2026-12-19 16:25:35.102437943 +0000
+@@ -160,6 +160,9 @@
+             } else if #[cfg(target_env = "p2")] {
+                 mod wasi_p2;
+                 pub use wasi_p2::*;
++            } else if #[cfg(target_env = "p3")] {
++                mod wasi_p3;
++                pub use wasi_p3::*;
+             } else {
+                 compile_error!(
+                     "Unknown version of WASI (only previews 1 and 2 are supported) \
