@@ -1,4 +1,4 @@
-"""HTTP handler that returns a LangChain agent's reply, compiled to a WebAssembly component."""
+"""HTTP handler that returns a LangGraph graph's reply, compiled to a WebAssembly component."""
 
 import os
 import traceback
@@ -19,14 +19,30 @@ from agentpy import wasi_http
 # Must run before any client library creates an httpx/requests client.
 wasi_http.install()
 
-from langchain.agents import create_agent
+from langgraph.graph import END, START, MessagesState, StateGraph
 
 # Import at build time so the provider (and its stdlib deps) is baked into the snapshot.
-import langchain_google_genai  # noqa: F401, E402
+from langchain_ollama import ChatOllama  # noqa: E402
 
 from agentpy._preload import preload  # noqa: E402
 
-preload("opentelemetry", "httpx", "httpx2", "httpcore", "httpcore2", "langchain_core", "langchain", "langchain_google_genai", "google.genai", "langgraph", "langsmith")
+preload("opentelemetry", "httpx", "httpx2", "httpcore", "httpcore2", "langchain_core", "langchain", "langchain_ollama", "ollama", "langgraph", "langsmith")
+
+def _call_model(state: MessagesState) -> dict:
+    model = ChatOllama(
+        model="qwen3:0.6b",
+        base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
+    )
+    messages = [("system", "You are a helpful assistant"), *state["messages"]]
+    return {"messages": [model.invoke(messages)]}
+
+
+_builder = StateGraph(MessagesState)
+_builder.add_node("model", _call_model)
+_builder.add_edge(START, "model")
+_builder.add_edge("model", END)
+graph = _builder.compile()
+
 
 def _message_text(message) -> str:
     """Plain text of a chat message (content may be a str or a list of content blocks)."""
@@ -43,12 +59,7 @@ class IncomingHandler:
     def handle(self, request: IncomingRequest, response_out: ResponseOutparam) -> None:
         status = 200
         try:
-            agent = create_agent(
-                model="google_genai:gemini-2.5-flash",
-                # tools=[get_weather],
-                system_prompt="You are a helpful assistant",
-            )
-            result = agent.invoke(
+            result = graph.invoke(
                 {"messages": [{"role": "user", "content": "What's the weather in San Francisco?"}]}
             )
             text = _message_text(result["messages"][-1]) + "\n"
