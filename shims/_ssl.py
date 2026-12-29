@@ -1,8 +1,8 @@
-"""Stub of CPython's ``_ssl`` extension for wasm32-wasip2.
+"""Stub of CPython's ``_ssl`` extension for wasm32-wasip3.
 
 There is no OpenSSL in this build, so the stdlib ``ssl`` module would fail at
 ``import _ssl``. TLS is not needed in-guest: outbound HTTPS goes through the
-``wasi:http/outgoing-handler`` import, and the host terminates TLS. This stub
+``wasi:http/client`` import, and the host terminates TLS. This stub
 only has to be importable and let ``ssl.SSLContext`` objects be created and
 configured (httpx/urllib3/websockets do that at import or client-creation
 time). Anything that tries to actually wrap a socket raises ``SSLError``.

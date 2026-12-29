@@ -3,19 +3,15 @@
 import os
 import traceback
 
-from componentize_py_types import Ok
+import componentize_py_async_support
+import wit
 
-from wit.exports.wasi.http_v0_2 import incoming_handler
-from wit.imports.wasi.http_v0_2.types import (
-    Fields,
-    IncomingRequest,
-    OutgoingBody,
-    OutgoingResponse,
-    ResponseOutparam,
-)
+from wit.exports.wasi.http_v0_3 import Handler, handler
+from wit.imports.wasi.http_v0_3.types import Fields, Request, Response
 
-from agentpy import wasi_http
+from agentpy import wasi_asyncio, wasi_http
 
+wasi_asyncio.install()
 # Must run before any client library creates an httpx/requests client.
 wasi_http.install()
 
@@ -28,13 +24,13 @@ from agentpy._preload import preload  # noqa: E402
 
 preload("opentelemetry", "httpx", "httpx2", "httpcore", "httpcore2", "langchain_core", "langchain", "langchain_ollama", "ollama", "langgraph", "langsmith")
 
-def _call_model(state: MessagesState) -> dict:
+async def _call_model(state: MessagesState) -> dict:
     model = ChatOllama(
         model="qwen3:0.6b",
         base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
     )
     messages = [("system", "You are a helpful assistant"), *state["messages"]]
-    return {"messages": [model.invoke(messages)]}
+    return {"messages": [await model.ainvoke(messages)]}
 
 
 _builder = StateGraph(MessagesState)
@@ -54,12 +50,12 @@ def _message_text(message) -> str:
     )
 
 
-@incoming_handler.guest
-class IncomingHandler:
-    def handle(self, request: IncomingRequest, response_out: ResponseOutparam) -> None:
+@handler.guest
+class HttpHandler(Handler):
+    async def handle(self, request: Request) -> Response:
         status = 200
         try:
-            result = graph.invoke(
+            result = await graph.ainvoke(
                 {"messages": [{"role": "user", "content": "What's the weather in San Francisco?"}]}
             )
             text = _message_text(result["messages"][-1]) + "\n"
@@ -78,14 +74,9 @@ class IncomingHandler:
                 ("content-length", str(len(body_bytes)).encode()),
             ]
         )
-        response = OutgoingResponse(headers)
+        tx, rx = wit.byte_stream()
+        response = Response.new(headers, rx, wasi_http.trailers_future())[0]
         response.set_status_code(status)
-
-        body = response.body()
-        ResponseOutparam.set(response_out, Ok(response))
-
-        stream = body.write()
-        for i in range(0, len(body_bytes), 4096):  # blocking-write-and-flush max is 4096
-            stream.blocking_write_and_flush(body_bytes[i : i + 4096])
-        stream.__exit__(None, None, None)  # drop the stream before finishing the body
-        OutgoingBody.finish(body, None)
+        # The host reads the body only after getting the response, so write it afterwards.
+        componentize_py_async_support.spawn(wasi_http.write_body(tx, body_bytes))
+        return response

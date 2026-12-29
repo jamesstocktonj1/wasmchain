@@ -1,6 +1,6 @@
 """Pure-Python stand-in for the ``jiter`` Rust extension (``from_json`` only).
 
-``jiter`` has no wasm32-wasip2 build yet. The anthropic/openai SDKs use it to
+``jiter`` has no wasm32-wasip3 build yet. The anthropic/openai SDKs use it to
 parse JSON, including *partial* JSON while streaming tool-call arguments.
 This is slower than the real thing but covers that API. Delete this file once a
 real wasm wheel of jiter is added to the wheels directory (it is found first
