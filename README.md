@@ -13,8 +13,11 @@ Utilities for running [LangChain](https://github.com/langchain-ai/langchain) and
 - `src/wasmchain/shims/_ssl.py`, `jiter.py`: build-time stand-ins for native modules
 - `src/wasmchain/durable/`: a LangGraph checkpointer over
   `wasmcloud:postgres@0.2.0`, with its `schema.sql`
-- `src/wasmchain/wit/`: the `wasmchain` world (`wasi:http/service@0.3.0` and
-  `wasmcloud:postgres/query@0.2.0`) and its dependencies
+- `src/wasmchain/cache/`: LangChain and LangGraph caches over
+  `wasmcloud:keyvalue@0.2.0`
+- `src/wasmchain/wit/`: the `wasmchain` world (`wasi:http/service@0.3.0`,
+  `wasmcloud:postgres/query@0.2.0` and `wasmcloud:keyvalue/store@0.2.0`) and its
+  dependencies
 
 ## CLI
 
@@ -37,9 +40,10 @@ wasmchain build app --find-links dist         # a local directory
 logged in, into `build/wheels/`; `OWNER/REPO@TAG` picks another repository.
 `--extra-index-url` also works.
 
-The component needs a host with WASI 0.3 and `wasmcloud:postgres@0.2.0`, such as
-wasmCloud (`wash dev`). Every component imports Postgres, so `wasmtime serve`
-cannot run one.
+The component needs a host with WASI 0.3, `wasmcloud:postgres@0.2.0` and
+`wasmcloud:keyvalue@0.2.0`, such as wasmCloud (`wash dev`). Every component
+imports Postgres and key-value, even if it uses neither, so `wasmtime serve`
+cannot run one and a host must offer both (see the examples' `.wash/config.yaml`).
 
 ## Examples
 
@@ -50,6 +54,8 @@ cannot run one.
 - [`examples/durable-agent`](examples/durable-agent/): a chat whose progress is
   saved in Postgres, so an interrupted run resumes (see
   [Durable execution](#durable-execution))
+- [`examples/cached-agent`](examples/cached-agent/): a graph whose node results
+  and model responses are cached (see [Caching](#caching))
 
 ```sh
 uv sync --group examples        # optional: for editor completion
@@ -89,6 +95,33 @@ dead run's lease expires, 60 seconds after its last completed step.
 - Nothing restarts a crashed run until a client calls again.
 - An interrupted step runs again, so tools with side effects must be idempotent.
 - Each checkpoint holds the full state, so long threads grow quickly.
+
+## Caching
+
+```python
+from wasmchain.cache import WasmKeyValueCache, WasmKeyValueNodeCache
+
+model = ChatOllama(model="qwen3:0.6b", cache=WasmKeyValueCache())  # model responses
+graph = builder.compile(cache=WasmKeyValueNodeCache())             # node results
+```
+
+A node is only cached if it has a `CachePolicy`. To try both, with `wash` 2.14
+and an Ollama server with `qwen3:0.6b` (no database needed):
+
+```sh
+cd examples/cached-agent
+make run
+curl localhost:8000 -d 'What is the capital of France?'   # ask it twice
+```
+
+- Use the async methods (`ainvoke`); `astream` on a model bypasses the cache.
+- Both take `bucket` (default `"default"`) and `prefix`.
+- A TTL (`WasmKeyValueCache(ttl=...)`, `CachePolicy(ttl=...)`) needs a backend
+  that supports expiry. Those of `wash` 2.14 do not, and the write fails.
+- A failed key-value operation raises `KeyValueError`; it is not treated as a
+  cache miss.
+- `wash dev` serves this interface only when its `host_interfaces` entry sets a
+  `backend` and lists `store` alone.
 
 ## Wheels
 
