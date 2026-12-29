@@ -11,7 +11,6 @@ wheels/
 
 # componentize-py
 bindings/
-**/wit/deps/
 
 # secrets passed to the guest by `make run`
 .env
