@@ -16,7 +16,6 @@ import contextvars
 import time
 
 import componentize_py_async_support
-
 from wit.imports.wasi.clocks_v0_3 import monotonic_clock
 
 

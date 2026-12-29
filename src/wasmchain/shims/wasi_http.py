@@ -13,13 +13,12 @@ Call :func:`install` once at import time to patch the clients globally.
 
 from __future__ import annotations
 
-from typing import AsyncIterator, Optional
+from collections.abc import AsyncIterator
 from urllib.parse import urlsplit
 
 import componentize_py_async_support
 import wit
 from componentize_py_types import Err, Ok
-
 from wit.imports.wasi.http_v0_3 import client
 from wit.imports.wasi.http_v0_3 import types as t
 
@@ -94,8 +93,8 @@ class WasiResponse:
 
 
 async def send(method: str, url: str, headers, body: bytes = b"", *,
-               connect_timeout: Optional[float] = None,
-               read_timeout: Optional[float] = None) -> WasiResponse:
+               connect_timeout: float | None = None,
+               read_timeout: float | None = None) -> WasiResponse:
     """Perform one request over wasi:http and return once headers have arrived."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):

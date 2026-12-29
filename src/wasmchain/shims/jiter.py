@@ -10,7 +10,7 @@ because ``shims`` precedes the other ``-p`` paths in the Makefile).
 import json
 import re
 
-__all__ = ["from_json", "ParseError"]
+__all__ = ["ParseError", "from_json"]
 
 
 class ParseError(ValueError):
