@@ -12,10 +12,20 @@ Utilities for running [LangChain](https://github.com/langchain-ai/langchain) and
 - `src/wasmchain/wit/`: the `http-agent` world (`wasi:http/service@0.3.0`) and
   its WASI 0.3.0 dependencies
 
-A function using the package is built with
-[`componentize-py`](https://github.com/bytecodealliance/componentize-py), passing
-`wit/` to `-d` and `shims/` to `-p` (see the example's Makefile). The result
-needs a host with WASI 0.3 support, such as `wasmtime serve -Sp3`.
+## CLI
+
+`wasmchain[cli]` adds what is needed to build a function:
+
+```sh
+wasmchain build app             # -> build/app.wasm
+wasmchain run build/app.wasm --env-file .env
+wasmchain bindings              # typed bindings for editor completion
+```
+
+`build` installs the project's locked dependencies (or `--group <name>`) for
+`wasm32-wasip3`; pass wasm wheels with `--find-links` or `--extra-index-url`. It
+needs a `uv.lock`. `run` needs `wasmtime` on PATH, and the component needs a host
+with WASI 0.3 support.
 
 ## Examples
 
@@ -25,8 +35,8 @@ needs a host with WASI 0.3 support, such as `wasmtime serve -Sp3`.
 ```sh
 uv sync --group examples        # optional: for editor completion
 cd examples/basic-graph
-make build                      # -> build/hello.wasm
-make run                        # needs wasmtime on PATH; then: curl localhost:8080
+make build                      # -> build/app.wasm
+make run                        # then: curl localhost:8080
 ```
 
 `make build` installs the `examples` dependency group for `wasm32-wasip3`. Native

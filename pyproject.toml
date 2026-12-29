@@ -15,6 +15,16 @@ classifiers = [
 requires-python = ">=3.14"
 dependencies = []
 
+[project.optional-dependencies]
+cli = [
+    "componentize-py>=0.26.0",
+    "pip",
+    "uv",
+]
+
+[project.scripts]
+wasmchain = "wasmchain_cli:main"
+
 [project.urls]
 Repository = "https://github.com/jamesstocktonj1/wasmchain"
 Issues = "https://github.com/jamesstocktonj1/wasmchain/issues"
@@ -23,10 +33,13 @@ Issues = "https://github.com/jamesstocktonj1/wasmchain/issues"
 requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+module-name = ["wasmchain", "wasmchain_cli"]
+
 [dependency-groups]
 # Build tooling.
 dev = [
-    "componentize-py>=0.26.0",
+    "wasmchain[cli]",
 ]
 # Guest dependencies of the functions in examples/.
 examples = [

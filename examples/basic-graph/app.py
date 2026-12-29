@@ -1,53 +1,19 @@
-"""HTTP handler that returns a LangGraph graph's reply, compiled to a WebAssembly component."""
+"""HTTP handler that returns the graph's reply, compiled to a WebAssembly component."""
 
-import os
 import traceback
 
 import componentize_py_async_support
 import wit
-
 from wit.exports.wasi.http_v0_3 import Handler, handler
 from wit.imports.wasi.http_v0_3.types import Fields, Request, Response
 
 from wasmchain.shims import wasi_asyncio, wasi_http
 
+# Must run before graph is imported: its libraries need the patched asyncio and HTTP clients.
 wasi_asyncio.install()
-# Must run before any client library creates an httpx/requests client.
 wasi_http.install()
 
-from langgraph.graph import END, START, MessagesState, StateGraph
-
-# Import at build time so the provider (and its stdlib deps) is baked into the snapshot.
-from langchain_ollama import ChatOllama  # noqa: E402
-
-from wasmchain.preload import preload  # noqa: E402
-
-preload("opentelemetry", "httpx", "httpx2", "httpcore", "httpcore2", "langchain_core", "langchain", "langchain_ollama", "ollama", "langgraph", "langsmith")
-
-async def _call_model(state: MessagesState) -> dict:
-    model = ChatOllama(
-        model="qwen3:0.6b",
-        base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
-    )
-    messages = [("system", "You are a helpful assistant"), *state["messages"]]
-    return {"messages": [await model.ainvoke(messages)]}
-
-
-_builder = StateGraph(MessagesState)
-_builder.add_node("model", _call_model)
-_builder.add_edge(START, "model")
-_builder.add_edge("model", END)
-graph = _builder.compile()
-
-
-def _message_text(message) -> str:
-    """Plain text of a chat message (content may be a str or a list of content blocks)."""
-    content = message.content
-    if isinstance(content, str):
-        return content
-    return "".join(
-        b if isinstance(b, str) else b.get("text", "") for b in content
-    )
+from graph import ask  # noqa: E402
 
 
 @handler.guest
@@ -55,10 +21,7 @@ class HttpHandler(Handler):
     async def handle(self, request: Request) -> Response:
         status = 200
         try:
-            result = await graph.ainvoke(
-                {"messages": [{"role": "user", "content": "What's the weather in San Francisco?"}]}
-            )
-            text = _message_text(result["messages"][-1]) + "\n"
+            text = await ask("What's the weather in San Francisco?") + "\n"
         except Exception as e:
             status = 500
             try:
