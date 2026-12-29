@@ -1,28 +1,38 @@
 [project]
-name = "agentpy"
+name = "wasmchain"
 version = "0.1.0"
-description = "Add your description here"
+description = "Utilities for running LangChain and LangGraph in WebAssembly components"
 readme = "README.md"
 authors = [
     { name = "jamesstocktonj1", email = "james.stocktonj@gmail.com" }
 ]
+keywords = ["wasm", "webassembly", "wasi", "langchain", "langgraph"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
 requires-python = ">=3.14"
-dependencies = [
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/jamesstocktonj1/wasmchain"
+Issues = "https://github.com/jamesstocktonj1/wasmchain/issues"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+# Build tooling.
+dev = [
+    "componentize-py>=0.26.0",
+]
+# Guest dependencies of the functions in examples/.
+examples = [
     "langchain",
     "langchain-anthropic",
     "langchain-google-genai>=4.6.0",
     "langchain-ollama>=1.2.0",
     "langgraph>=1.3.3",
-]
-
-[project.scripts]
-agentpy = "agentpy:main"
-
-[build-system]
-requires = ["uv_build>=0.13.15,<0.14.0"]
-build-backend = "uv_build"
-
-[dependency-groups]
-dev = [
-    "componentize-py>=0.26.0",
 ]
