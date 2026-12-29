@@ -38,17 +38,19 @@ logged in, into `build/wheels/`; `OWNER/REPO@TAG` picks another repository.
 The component needs a host with WASI 0.3 support, such as `wasmtime`:
 
 ```sh
-wasmtime serve -Scli -Sp3 --env OLLAMA_BASE_URL build/app.wasm
+wasmtime serve -Scli -Sp3 -O pooling-allocator=n --env OLLAMA_BASE_URL build/app.wasm
 ```
 
 ## Examples
 
 - [`examples/basic-graph`](examples/basic-graph/): a LangGraph graph served over
   `wasi:http` as a WebAssembly component
+- [`examples/basic-agent`](examples/basic-agent/): the same function written as
+  a LangChain agent (`create_agent`)
 
 ```sh
 uv sync --group examples        # optional: for editor completion
-cd examples/basic-graph
+cd examples/basic-graph        # or examples/basic-agent
 make build                      # -> build/app.wasm
 make run                        # then: curl localhost:8080
 ```

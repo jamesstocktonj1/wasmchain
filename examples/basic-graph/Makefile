@@ -12,7 +12,7 @@ build:
 
 run: build
 	set -a; if [ -f .env ]; then . ./.env; fi; set +a; \
-	wasmtime serve -Scli -Sp3 $(addprefix --env ,$(GUEST_ENV)) build/app.wasm
+	wasmtime serve -Scli -Sp3 -O pooling-allocator=n $(addprefix --env ,$(GUEST_ENV)) build/app.wasm
 
 bindings:
 	uv run wasmchain bindings
