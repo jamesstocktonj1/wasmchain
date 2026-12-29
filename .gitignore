@@ -3,7 +3,6 @@ __pycache__/
 *.py[oc]
 build/
 dist/
-wheels/
 *.egg-info
 
 # Virtual environments
@@ -17,3 +16,7 @@ bindings/
 
 # extra
 graphify-out/
+
+# leftovers of the old wheel builds
+wheels/*/out/
+wheels/*/.cache/

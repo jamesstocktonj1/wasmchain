@@ -18,7 +18,7 @@ PLATFORM = "wasi_wasm32"
 _EXCLUDED = (
     "jiter",  # shimmed
     "zstandard",  # optional, no wasm wheel
-    "cffi",  # the wasm wheel lacks RECORD, so pip rejects it
+    "cffi",  # no wasm wheel
     "wasmchain",  # copied from this installation
     "componentize-py", "pip", "uv",  # host build tools
 )
