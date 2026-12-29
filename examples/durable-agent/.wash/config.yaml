@@ -1,0 +1,24 @@
+build:
+  command: make build
+  component_path: build/app.wasm
+dev:
+  address: 127.0.0.1:8000
+  postgres_url: postgres://wasmchain:wasmchain@127.0.0.1:5432/wasmchain?sslmode=disable
+  environment:
+    # The component is just over the default limit of 1 MiB.
+    WASMTIME_POOLING_MAX_COMPONENT_INSTANCE_SIZE: "2097152"
+  host_interfaces:
+    - namespace: wasmcloud
+      package: postgres
+      interfaces: [query, types]
+      version: 0.2.0
+      config:
+        database: wasmchain
+workload:
+  environment:
+    config:
+      # The host's loopback; 127.0.0.1 would be the component's own.
+      OLLAMA_BASE_URL: http://host.wasmcloud.internal:11434
+      STEP_DELAY: "0"
+  allowedHostLoopbackPorts:
+    - 11434
