@@ -13,6 +13,8 @@ WORLD = "http-agent"
 PYTHON_VERSION = "3.15"
 ABI = "cp315"
 PLATFORM = "wasi_wasm32"
+# Where ``--release`` downloads wheels from, unless it names another repository.
+WHEEL_REPO = "jamesstocktonj1/wasmchain"
 
 # Never installed into the guest.
 _EXCLUDED = (
@@ -43,6 +45,23 @@ def _requirements(project_dir: Path, group: str | None) -> str:
                "--no-annotate", *selection, *excluded]
     return subprocess.run(command, cwd=project_dir, check=True, text=True,
                           stdout=subprocess.PIPE).stdout
+
+
+def _download_release(release: str, build_dir: Path) -> Path:
+    """The directory holding the wheels of a GitHub release, ``[OWNER/REPO@]TAG``.
+
+    ``gh`` does the download, so private repositories work. A release that was
+    already downloaded is reused.
+    """
+    repo, _, tag = release.rpartition("@")
+    repo = repo or WHEEL_REPO
+    wheels = build_dir / "wheels" / repo / tag
+    if not wheels.is_dir():
+        partial = wheels.with_name(f"{wheels.name}.partial")
+        subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--pattern", "*.whl",
+                        "--dir", str(partial), "--clobber"], check=True)
+        partial.rename(wheels)
+    return wheels
 
 
 def _fingerprint(requirements: str, find_links: list[str], extra_index_urls: list[str]) -> str:
@@ -76,7 +95,7 @@ def _install(site: Path, requirements: str, find_links: list[str], extra_index_u
 
 
 def build(app: Path, *, output: Path | None, group: str | None,
-          find_links: list[str], extra_index_urls: list[str]) -> None:
+          find_links: list[str], extra_index_urls: list[str], release: str | None) -> None:
     app = app.with_suffix(".py").resolve()
     if not app.is_file():
         raise FileNotFoundError(2, "No such file", str(app))
@@ -84,6 +103,8 @@ def build(app: Path, *, output: Path | None, group: str | None,
     output = output or build_dir / f"{app.stem}.wasm"
     site = build_dir / "wasm-site"
 
+    if release:
+        find_links = [*find_links, str(_download_release(release, build_dir))]
     _install(site, _requirements(app.parent, group), find_links, extra_index_urls)
 
     # Stage wasmchain on its own: its parent directory may be a host site-packages.

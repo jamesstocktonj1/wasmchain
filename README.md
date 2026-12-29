@@ -24,8 +24,16 @@ wasmchain bindings              # typed bindings for editor completion
 ```
 
 `build` installs the project's locked dependencies (or `--group <name>`) for
-`wasm32-wasip3`; pass wasm wheels with `--find-links` or `--extra-index-url`. It
-needs a `uv.lock`.
+`wasm32-wasip3`. It needs a `uv.lock`. Say where the wasm wheels come from:
+
+```sh
+wasmchain build app --release wheels-v0.0.0   # a GitHub release of this repo
+wasmchain build app --find-links dist         # a local directory
+```
+
+`--release` downloads with the [`gh`](https://cli.github.com) CLI, which must be
+logged in, into `build/wheels/`; `OWNER/REPO@TAG` picks another repository.
+`--extra-index-url` also works.
 
 The component needs a host with WASI 0.3 support, such as `wasmtime`:
 
@@ -46,11 +54,11 @@ make run                        # then: curl localhost:8080
 ```
 
 `make build` installs the `examples` dependency group for `wasm32-wasip3`. Native
-wheels come from `dist/` in the repo root by default (see [Wheels](#wheels));
+wheels come from this repo's `wheels-v0.0.0` release (see [Wheels](#wheels));
 their versions must match `uv.lock`. To use a different source:
 
 ```sh
-make build WHEEL_SOURCE="--extra-index-url <index-url>"
+make build WHEEL_SOURCE="--find-links ../../dist"   # wheels built locally
 ```
 
 ## Wheels

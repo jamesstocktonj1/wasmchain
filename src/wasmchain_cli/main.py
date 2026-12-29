@@ -26,6 +26,8 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("-o", "--output", type=Path, help="default: build/<app>.wasm")
     cmd.add_argument("--group", help="install this dependency group instead of the project's dependencies")
     cmd.add_argument("--find-links", action="append", default=[], help="directory or URL of wasm wheels")
+    cmd.add_argument("--release", metavar="[OWNER/REPO@]TAG",
+                     help=f"GitHub release of wasm wheels, downloaded with gh (repo: {build.WHEEL_REPO})")
     cmd.add_argument("--extra-index-url", action="append", default=[], help="extra index of wasm wheels")
 
     cmd = commands.add_parser("bindings", help="generate typed bindings for editor completion")
@@ -42,7 +44,8 @@ def main(argv: list[str] | None = None) -> None:
             build.bindings(args.output)
         else:
             build.build(args.app, output=args.output, group=args.group,
-                        find_links=args.find_links, extra_index_urls=args.extra_index_url)
+                        find_links=args.find_links, extra_index_urls=args.extra_index_url,
+                        release=args.release)
     except subprocess.CalledProcessError as e:
         sys.exit(e.returncode)
     except FileNotFoundError as e:
