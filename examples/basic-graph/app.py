@@ -2,18 +2,14 @@
 
 import traceback
 
+import wasmchain  # noqa: F401, I001 - sets up the guest, so it must be imported first
 import componentize_py_async_support
 import wit
 from wit.exports.wasi.http_v0_3 import Handler, handler
 from wit.imports.wasi.http_v0_3.types import Fields, Request, Response
 
-from wasmchain.shims import wasi_asyncio, wasi_http
-
-# Must run before graph is imported: its libraries need the patched asyncio and HTTP clients.
-wasi_asyncio.install()
-wasi_http.install()
-
-from graph import ask  # noqa: E402
+from graph import ask
+from wasmchain.shims import wasi_http
 
 
 @handler.guest

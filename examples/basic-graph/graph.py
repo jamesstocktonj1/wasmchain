@@ -5,12 +5,6 @@ import os
 from langchain_ollama import ChatOllama
 from langgraph.graph import END, START, MessagesState, StateGraph
 
-from wasmchain.preload import preload
-
-# Import at build time so these packages (and their stdlib deps) are baked into the component.
-preload("opentelemetry", "httpx", "httpx2", "httpcore", "httpcore2", "langchain_core",
-        "langchain", "langchain_ollama", "ollama", "langgraph", "langsmith")
-
 
 async def _call_model(state: MessagesState) -> dict:
     model = ChatOllama(

@@ -6,7 +6,7 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
-from wasmchain_cli import build, run
+from wasmchain_cli import build
 
 _BUILD_TOOLS = ("componentize_py", "pip", "uv")
 
@@ -28,11 +28,6 @@ def _parser() -> argparse.ArgumentParser:
     cmd.add_argument("--find-links", action="append", default=[], help="directory or URL of wasm wheels")
     cmd.add_argument("--extra-index-url", action="append", default=[], help="extra index of wasm wheels")
 
-    cmd = commands.add_parser("run", help="serve a component with wasmtime")
-    cmd.add_argument("component", type=Path)
-    cmd.add_argument("--env-file", type=Path, help="KEY=VALUE lines to pass to the guest")
-    cmd.add_argument("--addr", help="address to listen on, e.g. 127.0.0.1:8080")
-
     cmd = commands.add_parser("bindings", help="generate typed bindings for editor completion")
     cmd.add_argument("output", type=Path, nargs="?", default=Path("bindings"))
 
@@ -42,9 +37,6 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(argv)
     try:
-        if args.command == "run":
-            run.serve(args.component, env_file=args.env_file, addr=args.addr)
-            return
         _require_build_tools()
         if args.command == "bindings":
             build.bindings(args.output)

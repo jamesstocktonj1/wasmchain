@@ -5,6 +5,8 @@ Utilities for running [LangChain](https://github.com/langchain-ai/langchain) and
 
 ## Layout
 
+- `src/wasmchain/__init__.py`: `import wasmchain` patches asyncio and HTTP, and
+  preloads the framework packages
 - `src/wasmchain/preload.py`: imports whole packages at build time
 - `src/wasmchain/shims/wasi_http.py`: routes `httpx` through `wasi:http/client`
 - `src/wasmchain/shims/wasi_asyncio.py`: fills the gaps in the guest's asyncio loop
@@ -18,14 +20,18 @@ Utilities for running [LangChain](https://github.com/langchain-ai/langchain) and
 
 ```sh
 wasmchain build app             # -> build/app.wasm
-wasmchain run build/app.wasm --env-file .env
 wasmchain bindings              # typed bindings for editor completion
 ```
 
 `build` installs the project's locked dependencies (or `--group <name>`) for
 `wasm32-wasip3`; pass wasm wheels with `--find-links` or `--extra-index-url`. It
-needs a `uv.lock`. `run` needs `wasmtime` on PATH, and the component needs a host
-with WASI 0.3 support.
+needs a `uv.lock`.
+
+The component needs a host with WASI 0.3 support, such as `wasmtime`:
+
+```sh
+wasmtime serve -Scli -Sp3 --env OLLAMA_BASE_URL build/app.wasm
+```
 
 ## Examples
 
