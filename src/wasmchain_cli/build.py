@@ -8,7 +8,7 @@ import sysconfig
 from importlib.util import find_spec
 from pathlib import Path
 
-WORLD = "http-agent"
+WORLD = "wasmchain"
 # The CPython that componentize-py embeds.
 PYTHON_VERSION = "3.15"
 ABI = "cp315"

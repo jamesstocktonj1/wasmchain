@@ -1,5 +1,6 @@
 package wasmchain:wasmchain;
 
-world http-agent {
+world wasmchain {
     include wasi:http/service@0.3.0;
+    import wasmcloud:postgres/query@0.2.0;
 }
