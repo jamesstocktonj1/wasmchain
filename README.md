@@ -46,12 +46,34 @@ make run                        # then: curl localhost:8080
 ```
 
 `make build` installs the `examples` dependency group for `wasm32-wasip3`. Native
-wheels come from `../lanchain-python-wheels/dist` (next to this repo) by default;
+wheels come from `dist/` in the repo root by default (see [Wheels](#wheels));
 their versions must match `uv.lock`. To use a different source:
 
 ```sh
 make build WHEEL_SOURCE="--extra-index-url <index-url>"
 ```
+
+## Wheels
+
+PyPI ships no `wasm32-wasip3` builds of some native packages that LangChain
+needs, so they are cross-compiled here. Each `wheels/<package>/Makefile` says
+what to build.
+
+Building needs Linux, WASI SDK 35 (at `/opt/wasi-sdk`, or set
+`WASI_SDK_PATH`), Rust with the `wasm32-wasip3` target, `uv`, `curl` and
+`make`.
+
+```sh
+make                    # every wheel -> dist/
+make PACKAGES=xxhash    # only some
+make clean              # remove dist/ and the build cache
+```
+
+Run `make clean` after changing the Python or WASI SDK version.
+
+Pushing a `wheels-v*` tag builds every package and attaches the wheels and
+`SHA256SUMS` to a GitHub Release (`.github/workflows/publish-wheels.yaml`). The
+workflow can also be run by hand, with the release tag as its input.
 
 ## Releasing
 

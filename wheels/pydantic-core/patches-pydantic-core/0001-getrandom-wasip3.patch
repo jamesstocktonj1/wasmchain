@@ -1,0 +1,36 @@
+--- a/Cargo.toml	2006-07-24 01:21:28.000000000 +0000
++++ b/Cargo.toml	2026-12-28 23:41:51.722076051 +0000
+@@ -71,6 +71,11 @@
+ debug = true
+ strip = false
+ 
++# getrandom 0.3 (pulled in by ahash) has no wasip3 backend: src/lib.rs provides
++# its "custom" one.
++[target.'cfg(all(target_os = "wasi", target_env = "p3"))'.dependencies]
++getrandom = "0.3"
++
+ [dev-dependencies]
+ pyo3 = { version = "0.30.1", features = ["auto-initialize"] }
+ 
+--- a/src/lib.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/lib.rs	2026-12-28 23:41:51.722076051 +0000
+@@ -136,3 +136,19 @@
+         Ok(())
+     }
+ }
++
++/// getrandom 0.3's "custom" backend (`--cfg getrandom_backend="custom"`), for
++/// wasip3: wasi-libc's getentropy, which fills at most 256 bytes a call.
++#[cfg(all(target_os = "wasi", target_env = "p3"))]
++#[unsafe(no_mangle)]
++unsafe extern "Rust" fn __getrandom_v03_custom(dest: *mut u8, len: usize) -> Result<(), getrandom::Error> {
++    unsafe extern "C" {
++        fn getentropy(buf: *mut u8, len: usize) -> i32;
++    }
++    for offset in (0..len).step_by(256) {
++        if unsafe { getentropy(dest.add(offset), (len - offset).min(256)) } != 0 {
++            return Err(getrandom::Error::UNSUPPORTED);
++        }
++    }
++    Ok(())
++}

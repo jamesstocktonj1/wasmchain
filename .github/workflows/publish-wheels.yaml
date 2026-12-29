@@ -1,0 +1,84 @@
+# Cross-builds the wheels and publishes them in a GitHub Release. Tagged apart
+# from the package itself: `v*` tags publish wasmchain to PyPI.
+#
+#   git tag wheels-v0.1.0 && git push origin wheels-v0.1.0
+#
+# or run it by hand, which creates the tag from the chosen branch:
+#
+#   gh workflow run publish-wheels.yaml -f tag=wheels-v0.1.0
+name: Publish wheels
+
+on:
+  push:
+    tags:
+      - "wheels-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create, e.g. wheels-v0.1.0
+        required: true
+
+# The build runs third-party code, so only the release job can write.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with PACKAGES in the Makefile.
+        package:
+          - pydantic-core
+          - cryptography
+          - pyyaml
+          - uuid-utils
+          - xxhash
+          - ormsgpack
+          - meteorjson
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Install wasi-sdk and the Rust target
+        run: |
+          curl -fsSL -o /tmp/wasi-sdk.tar.gz https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-linux.tar.gz
+          echo "92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72  /tmp/wasi-sdk.tar.gz" | sha256sum -c -
+          sudo mkdir -p /opt/wasi-sdk
+          sudo tar -xzf /tmp/wasi-sdk.tar.gz -C /opt/wasi-sdk --strip-components=1
+          rustup target add wasm32-wasip3
+
+      - run: make PACKAGES=${{ matrix.package }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.package }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+
+      - name: Release the wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cd dist
+          sha256sum *.whl > SHA256SUMS
+          gh release create "$TAG" *.whl SHA256SUMS --target "$GITHUB_SHA" --generate-notes
