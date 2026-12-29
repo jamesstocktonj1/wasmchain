@@ -14,6 +14,13 @@ dev:
       version: 0.2.0
       config:
         database: wasmchain
+    # Every wasmchain component imports keyvalue, so the host has to offer it.
+    - namespace: wasmcloud
+      package: keyvalue
+      interfaces: [store]
+      version: 0.2.0
+      config:
+        backend: in-memory
 workload:
   environment:
     config:
