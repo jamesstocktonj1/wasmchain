@@ -4,4 +4,5 @@ world wasmchain {
     include wasi:http/service@0.3.0;
     import wasmcloud:nats/kv@0.1.4;
     import wasmcloud:nats/kv-admin@0.1.4;
+    import wasi:otel/tracing@0.2.0-rc.2;
 }

@@ -14,8 +14,10 @@ Utilities for running [LangChain](https://github.com/langchain-ai/langchain) and
 - `src/wasmchain/nats.py`: a wrapper around `wasmcloud:nats/kv@0.1.4`
 - `src/wasmchain/durable/`: a LangGraph checkpointer over NATS KV
 - `src/wasmchain/cache/`: LangChain and LangGraph caches over NATS KV
-- `src/wasmchain/wit/`: the `wasmchain` world (`wasi:http/service@0.3.0`, and
-  `wasmcloud:nats/kv` and `kv-admin@0.1.4`) and its dependencies
+- `src/wasmchain/tracing.py`: sends LangChain runs to LangSmith over `wasi:otel`
+- `src/wasmchain/wit/`: the `wasmchain` world (`wasi:http/service@0.3.0`,
+  `wasmcloud:nats/kv` and `kv-admin@0.1.4`, and `wasi:otel/tracing@0.2.0-rc.2`)
+  and its dependencies
 
 ## CLI
 
@@ -38,10 +40,10 @@ wasmchain build app --find-links dist         # a local directory
 logged in, into `build/wheels/`; `OWNER/REPO@TAG` picks another repository.
 `--extra-index-url` also works.
 
-The component needs a host with WASI 0.3 and `wasmcloud:nats@0.1.4`, such as
-wasmCloud (`wash dev`). Every component imports NATS, even if it does not use
-it, so `wasmtime serve` cannot run one and a host must offer it (see the
-examples' `.wash/config.yaml`).
+The component needs a host with WASI 0.3, `wasmcloud:nats@0.1.4` and
+`wasi:otel@0.2.0-rc.2`, such as wasmCloud (`wash dev`). Every component imports
+NATS and `wasi:otel`, even if it does not use them, so `wasmtime serve` cannot
+run one and a host must offer both (see the examples' `.wash/config.yaml`).
 
 ## Examples
 
@@ -61,8 +63,9 @@ cd examples/basic-graph        # or examples/basic-agent
 make build                      # -> build/app.wasm
 ```
 
-The `make run` targets of the two basic examples use `wasmtime serve`, which no
-longer works (see [CLI](#cli)).
+`basic-graph` runs with `make run`, like the NATS examples, and is traced (see
+[Tracing](#tracing)). The `make run` target of `basic-agent` uses `wasmtime
+serve`, which no longer works (see [CLI](#cli)).
 
 `make build` installs the `examples` dependency group for `wasm32-wasip3`. Native
 wheels come from this repo's `wheels-v0.0.0` release (see [Wheels](#wheels));
@@ -121,6 +124,40 @@ curl localhost:8000 -d 'What is the capital of France?'   # ask it twice
 - Use the async methods (`ainvoke`); `astream` on a model bypasses the cache.
 - Both take `bucket` and `prefix`.
 - A failed operation raises `NatsError`; it is not treated as a cache miss.
+
+## Tracing
+
+`LangSmithTracer` turns each run (graph, node, model and tool call) into a span
+with the attributes LangSmith's OpenTelemetry ingestion reads:
+
+```python
+from wasmchain.tracing import LangSmithTracer
+
+await graph.ainvoke(state, config={"callbacks": [LangSmithTracer()]})
+```
+
+The spans leave the component through `wasi:otel`, and the host exports them
+over OTLP. wasmCloud cannot add headers to that export, so an OpenTelemetry
+Collector adds the LangSmith API key and forwards the runs
+([`examples/otel-collector.yaml`](examples/otel-collector.yaml)). The component
+never sees the key. To try it, with `wash` 2.14, Docker Compose and an Ollama
+server with `qwen3:0.6b`:
+
+```sh
+export LANGSMITH_API_KEY=...            # LANGSMITH_PROJECT defaults to wasmchain
+docker compose -f examples/docker-compose.yml --profile tracing up -d
+cd examples/basic-graph
+make run
+curl localhost:8000
+```
+
+- A host needs `dev.wasi_otel: true` to offer `wasi:otel`, and
+  `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to export anything.
+- Inputs and outputs are sent in full. `LANGSMITH_HIDE_INPUTS=true` and
+  `LANGSMITH_HIDE_OUTPUTS=true`, set for the component, leave them out.
+- Leave `LANGSMITH_TRACING` unset: the `langsmith` client's own tracer needs
+  threads.
+- A run is sent when it ends, so one cut off mid-request never shows up.
 
 ## NATS
 

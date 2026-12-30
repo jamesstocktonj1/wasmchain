@@ -1,9 +1,14 @@
-"""A one-node LangGraph graph that answers a question with an Ollama model."""
+"""A one-node LangGraph graph that answers a question with an Ollama model.
+
+Each run is traced to LangSmith over ``wasi:otel``.
+"""
 
 import os
 
 from langchain_ollama import ChatOllama
 from langgraph.graph import END, START, MessagesState, StateGraph
+
+from wasmchain.tracing import LangSmithTracer
 
 
 async def _call_model(state: MessagesState) -> dict:
@@ -24,7 +29,10 @@ graph = _builder.compile()
 
 async def ask(question: str) -> str:
     """Run the graph and return the reply as plain text."""
-    result = await graph.ainvoke({"messages": [{"role": "user", "content": question}]})
+    result = await graph.ainvoke(
+        {"messages": [{"role": "user", "content": question}]},
+        config={"callbacks": [LangSmithTracer()], "run_name": "basic-graph"},
+    )
     content = result["messages"][-1].content
     if isinstance(content, str):
         return content

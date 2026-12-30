@@ -3,6 +3,8 @@ build:
   component_path: build/app.wasm
 dev:
   address: 127.0.0.1:8000
+  # Every component imports wasi:otel; without an OTLP endpoint it does nothing.
+  wasi_otel: true
   environment:
     # The component is just over the default limit of 1 MiB.
     WASMTIME_POOLING_MAX_COMPONENT_INSTANCE_SIZE: "2097152"
