@@ -2,6 +2,6 @@ package wasmchain:wasmchain;
 
 world wasmchain {
     include wasi:http/service@0.3.0;
-    import wasmcloud:postgres/query@0.2.0;
-    import wasmcloud:keyvalue/store@0.2.0;
+    import wasmcloud:nats/kv@0.1.4;
+    import wasmcloud:nats/kv-admin@0.1.4;
 }
