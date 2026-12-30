@@ -9,13 +9,13 @@ from typing import Any
 from langgraph.cache.base import BaseCache, FullKey, Namespace
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
-from wasmchain.cache.keyvalue import delete_prefix, digest, open_bucket, put
+from wasmchain.nats import digest, open_bucket
 
 _SYNC = "only the async methods work: use ainvoke, not invoke"
 
 
-class WasmKeyValueNodeCache(BaseCache[Any]):
-    """Node results, cached through ``wasmcloud:keyvalue``.
+class WasmNatsNodeCache(BaseCache[Any]):
+    """Node results, cached through ``wasmcloud:nats/kv``.
 
     Compile a graph with it (``compile(cache=...)``) and give a node a
     ``CachePolicy`` to cache it. The policy's ``ttl`` sets when entries expire.
@@ -24,12 +24,12 @@ class WasmKeyValueNodeCache(BaseCache[Any]):
     types that cached nodes return in ``allowed_types``.
 
     Args:
-        bucket: A bucket the host provides.
+        bucket: A bucket the workload is granted; created if missing.
         prefix: Starts every key, to share a bucket with other data.
         allowed_types: Extra types that may be deserialized.
     """
 
-    def __init__(self, *, bucket: str = "default", prefix: str = "wasmchain",
+    def __init__(self, *, bucket: str = "wasmchain", prefix: str = "wasmchain",
                  allowed_types: Iterable[type | tuple[str, ...]] = ()):
         super().__init__(serde=JsonPlusSerializer(
             pickle_fallback=False, allowed_msgpack_modules=list(allowed_types)))
@@ -62,14 +62,14 @@ class WasmKeyValueNodeCache(BaseCache[Any]):
         async with open_bucket(self.bucket) as bucket:
             for key, (value, ttl) in pairs.items():
                 type_, blob = self.serde.dumps_typed(value)
-                await put(bucket, self._key(key), type_.encode() + b"\0" + blob, ttl)
+                await bucket.set(self._key(key), type_.encode() + b"\0" + blob, ttl)
 
     async def aclear(self, namespaces: Sequence[Namespace] | None = None) -> None:
         prefixes = ([self.prefix] if namespaces is None
                     else [self._namespace(namespace) for namespace in namespaces])
         async with open_bucket(self.bucket) as bucket:
             for prefix in prefixes:
-                await delete_prefix(bucket, prefix)
+                await bucket.delete_prefix(prefix)
 
     def get(self, keys: Sequence[FullKey]) -> dict[FullKey, Any]:
         raise NotImplementedError(_SYNC)

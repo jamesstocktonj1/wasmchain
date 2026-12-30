@@ -7,10 +7,10 @@ from typing import Any
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
-from wasmchain.durable.lease import Lease, thread_lease
+from wasmchain.durable.lease import NatsLease
 
 
-async def _advance(graph: CompiledStateGraph, value: Any, config: dict, lease: Lease) -> None:
+async def _advance(graph: CompiledStateGraph, value: Any, config: dict, lease: NatsLease) -> None:
     # "sync" saves each step before the next one starts.
     async for _ in graph.astream(value, config, durability="sync"):
         await lease.acquire()
@@ -36,7 +36,8 @@ async def run_turn(graph: CompiledStateGraph, *, thread_id: str, message: str,
                    request_id: str, lease_ttl: int = 60) -> str:
     """Send ``message`` to the thread and return the reply.
 
-    ``graph`` must keep its conversation in ``messages`` and use a checkpointer.
+    ``graph`` must keep its conversation in ``messages`` and use a
+    :class:`~wasmchain.durable.WasmNatsSaver`, which also provides the lease.
     A run that stopped midway is finished first. Sending the same ``request_id``
     again returns that turn's reply without adding the message twice.
 
@@ -45,7 +46,7 @@ async def run_turn(graph: CompiledStateGraph, *, thread_id: str, message: str,
     already has a run in progress.
     """
     config = {"configurable": {"thread_id": thread_id}}
-    async with thread_lease(thread_id, lease_ttl) as lease:
+    async with graph.checkpointer.thread_lease(thread_id, lease_ttl) as lease:
         state = await graph.aget_state(config)
         if state.next:
             await _advance(graph, None, config, lease)

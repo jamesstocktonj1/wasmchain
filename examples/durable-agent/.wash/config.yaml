@@ -3,24 +3,19 @@ build:
   component_path: build/app.wasm
 dev:
   address: 127.0.0.1:8000
-  postgres_url: postgres://wasmchain:wasmchain@127.0.0.1:5432/wasmchain?sslmode=disable
   environment:
     # The component is just over the default limit of 1 MiB.
     WASMTIME_POOLING_MAX_COMPONENT_INSTANCE_SIZE: "2097152"
   host_interfaces:
     - namespace: wasmcloud
-      package: postgres
-      interfaces: [query, types]
-      version: 0.2.0
+      package: nats
+      interfaces: [kv, kv-admin, types]
+      version: 0.1.4
       config:
-        database: wasmchain
-    # Every wasmchain component imports keyvalue, so the host has to offer it.
-    - namespace: wasmcloud
-      package: keyvalue
-      interfaces: [store]
-      version: 0.2.0
-      config:
-        backend: in-memory
+        servers: nats://127.0.0.1:4222
+        bucket-allow: wasmchain
+        bucket-create-allow: wasmchain
+        bucket-max-bytes: "104857600"
 workload:
   environment:
     config:

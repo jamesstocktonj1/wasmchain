@@ -15,7 +15,7 @@ from langchain_core.outputs import (
     GenerationChunk,
 )
 
-from wasmchain.cache.keyvalue import delete_prefix, digest, open_bucket, put
+from wasmchain.nats import digest, open_bucket
 
 # What a model returns. Anything else in the bucket is refused, so that whoever
 # can write to it cannot make the guest construct arbitrary objects.
@@ -24,8 +24,8 @@ _ALLOWED = [AIMessage, AIMessageChunk, ChatGeneration, ChatGenerationChunk, Gene
 _SYNC = "only the async methods work: use ainvoke, not invoke"
 
 
-class WasmKeyValueCache(BaseCache):
-    """Model responses, cached through ``wasmcloud:keyvalue``.
+class WasmNatsCache(BaseCache):
+    """Model responses, cached through ``wasmcloud:nats/kv``.
 
     Pass it to a model (``ChatOllama(cache=...)``) or to
     ``langchain_core.globals.set_llm_cache``. A response is reused when both the
@@ -33,12 +33,12 @@ class WasmKeyValueCache(BaseCache):
     (``astream``) are not cached.
 
     Args:
-        bucket: A bucket the host provides.
+        bucket: A bucket the workload is granted; created if missing.
         ttl: Seconds until an entry expires; ``None`` keeps it until cleared.
         prefix: Starts every key, to share a bucket with other data.
     """
 
-    def __init__(self, *, bucket: str = "default", ttl: float | None = None,
+    def __init__(self, *, bucket: str = "wasmchain", ttl: float | None = None,
                  prefix: str = "wasmchain"):
         self.bucket = bucket
         self.ttl = ttl
@@ -60,12 +60,12 @@ class WasmKeyValueCache(BaseCache):
     async def aupdate(self, prompt: str, llm_string: str, return_val: RETURN_VAL_TYPE) -> None:
         value = dumps(list(return_val)).encode()
         async with open_bucket(self.bucket) as bucket:
-            await put(bucket, self._key(prompt, llm_string), value, self.ttl)
+            await bucket.set(self._key(prompt, llm_string), value, self.ttl)
 
     async def aclear(self, **kwargs: Any) -> None:
         """Delete every cached response under this prefix."""
         async with open_bucket(self.bucket) as bucket:
-            await delete_prefix(bucket, self.prefix)
+            await bucket.delete_prefix(self.prefix)
 
     def lookup(self, prompt: str, llm_string: str) -> RETURN_VAL_TYPE | None:
         raise NotImplementedError(_SYNC)

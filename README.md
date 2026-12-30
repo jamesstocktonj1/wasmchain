@@ -11,13 +11,11 @@ Utilities for running [LangChain](https://github.com/langchain-ai/langchain) and
 - `src/wasmchain/shims/wasi_http.py`: routes `httpx` through `wasi:http/client`
 - `src/wasmchain/shims/wasi_asyncio.py`: fills the gaps in the guest's asyncio loop
 - `src/wasmchain/shims/_ssl.py`, `jiter.py`: build-time stand-ins for native modules
-- `src/wasmchain/durable/`: a LangGraph checkpointer over
-  `wasmcloud:postgres@0.2.0`, with its `schema.sql`
-- `src/wasmchain/cache/`: LangChain and LangGraph caches over
-  `wasmcloud:keyvalue@0.2.0`
-- `src/wasmchain/wit/`: the `wasmchain` world (`wasi:http/service@0.3.0`,
-  `wasmcloud:postgres/query@0.2.0` and `wasmcloud:keyvalue/store@0.2.0`) and its
-  dependencies
+- `src/wasmchain/nats.py`: a wrapper around `wasmcloud:nats/kv@0.1.4`
+- `src/wasmchain/durable/`: a LangGraph checkpointer over NATS KV
+- `src/wasmchain/cache/`: LangChain and LangGraph caches over NATS KV
+- `src/wasmchain/wit/`: the `wasmchain` world (`wasi:http/service@0.3.0`, and
+  `wasmcloud:nats/kv` and `kv-admin@0.1.4`) and its dependencies
 
 ## CLI
 
@@ -40,10 +38,10 @@ wasmchain build app --find-links dist         # a local directory
 logged in, into `build/wheels/`; `OWNER/REPO@TAG` picks another repository.
 `--extra-index-url` also works.
 
-The component needs a host with WASI 0.3, `wasmcloud:postgres@0.2.0` and
-`wasmcloud:keyvalue@0.2.0`, such as wasmCloud (`wash dev`). Every component
-imports Postgres and key-value, even if it uses neither, so `wasmtime serve`
-cannot run one and a host must offer both (see the examples' `.wash/config.yaml`).
+The component needs a host with WASI 0.3 and `wasmcloud:nats@0.1.4`, such as
+wasmCloud (`wash dev`). Every component imports NATS, even if it does not use
+it, so `wasmtime serve` cannot run one and a host must offer it (see the
+examples' `.wash/config.yaml`).
 
 ## Examples
 
@@ -52,7 +50,7 @@ cannot run one and a host must offer both (see the examples' `.wash/config.yaml`
 - [`examples/basic-agent`](examples/basic-agent/): the same function written as
   a LangChain agent (`create_agent`)
 - [`examples/durable-agent`](examples/durable-agent/): a chat whose progress is
-  saved in Postgres, so an interrupted run resumes (see
+  saved in NATS KV, so an interrupted run resumes (see
   [Durable execution](#durable-execution))
 - [`examples/cached-agent`](examples/cached-agent/): a graph whose node results
   and model responses are cached (see [Caching](#caching))
@@ -80,8 +78,9 @@ Needs [`wash`](https://wasmcloud.com) 2.14, Docker Compose and an Ollama server
 with `qwen3:0.6b`.
 
 ```sh
+docker compose -f examples/docker-compose.yml up -d    # NATS, for both examples
 cd examples/durable-agent
-make run    # starts Postgres, then `wash dev`
+make run
 curl localhost:8000 -d '{"thread_id":"t1","message":"Hello","request_id":"r1"}'
 ```
 
@@ -92,6 +91,9 @@ step it stopped in, and the message is not added twice. To try it, set
 start it again and repeat the request. The thread stays busy (409) until the
 dead run's lease expires, 60 seconds after its last completed step.
 
+- `WasmNatsSaver(ttl=...)` forgets checkpoints after that many seconds. The
+  example keeps them for a day.
+- A checkpoint must fit in one NATS message (1 MiB by default).
 - Nothing restarts a crashed run until a client calls again.
 - An interrupted step runs again, so tools with side effects must be idempotent.
 - Each checkpoint holds the full state, so long threads grow quickly.
@@ -99,29 +101,33 @@ dead run's lease expires, 60 seconds after its last completed step.
 ## Caching
 
 ```python
-from wasmchain.cache import WasmKeyValueCache, WasmKeyValueNodeCache
+from wasmchain.cache import WasmNatsCache, WasmNatsNodeCache
 
-model = ChatOllama(model="qwen3:0.6b", cache=WasmKeyValueCache())  # model responses
-graph = builder.compile(cache=WasmKeyValueNodeCache())             # node results
+model = ChatOllama(model="qwen3:0.6b", cache=WasmNatsCache(ttl=60))  # model responses
+graph = builder.compile(cache=WasmNatsNodeCache())                   # node results
 ```
 
-A node is only cached if it has a `CachePolicy`. To try both, with `wash` 2.14
-and an Ollama server with `qwen3:0.6b` (no database needed):
+A node is only cached if it has a `CachePolicy`, whose `ttl` sets when its
+results expire. To try both, with `wash` 2.14, Docker Compose and an Ollama
+server with `qwen3:0.6b`:
 
 ```sh
+docker compose -f examples/docker-compose.yml up -d    # if not already running
 cd examples/cached-agent
 make run
 curl localhost:8000 -d 'What is the capital of France?'   # ask it twice
 ```
 
 - Use the async methods (`ainvoke`); `astream` on a model bypasses the cache.
-- Both take `bucket` (default `"default"`) and `prefix`.
-- A TTL (`WasmKeyValueCache(ttl=...)`, `CachePolicy(ttl=...)`) needs a backend
-  that supports expiry. Those of `wash` 2.14 do not, and the write fails.
-- A failed key-value operation raises `KeyValueError`; it is not treated as a
-  cache miss.
-- `wash dev` serves this interface only when its `host_interfaces` entry sets a
-  `backend` and lists `store` alone.
+- Both take `bucket` and `prefix`.
+- A failed operation raises `NatsError`; it is not treated as a cache miss.
+
+## NATS
+
+The NATS classes need a server 2.11 or newer with JetStream, for per-key TTLs.
+They create their bucket (`wasmchain` by default) if it is missing, so the
+binding needs it in `bucket-allow` and `bucket-create-allow`. A bucket you create
+yourself must allow per-message TTLs. TTLs are whole seconds, at least one.
 
 ## Wheels
 

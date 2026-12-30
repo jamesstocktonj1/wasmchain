@@ -1,0 +1,14 @@
+# The NATS server the examples share: `docker compose up -d` from this directory.
+services:
+  nats:
+    # 2.11 or newer, for per-key TTLs.
+    image: nats:2.15
+    command: ["-js", "-sd", "/data"]
+    ports:
+      # Local development only: reachable from this machine alone.
+      - "127.0.0.1:4222:4222"
+    volumes:
+      - nats-data:/data
+
+volumes:
+  nats-data:

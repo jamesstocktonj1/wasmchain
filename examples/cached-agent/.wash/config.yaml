@@ -3,26 +3,19 @@ build:
   component_path: build/app.wasm
 dev:
   address: 127.0.0.1:8000
-  # Every wasmchain component imports Postgres, so the host has to offer it. This
-  # example never queries it, so no database needs to be running.
-  postgres_url: postgres://unused:unused@127.0.0.1:5432/unused?sslmode=disable
   environment:
     # The component is just over the default limit of 1 MiB.
     WASMTIME_POOLING_MAX_COMPONENT_INSTANCE_SIZE: "2097152"
   host_interfaces:
     - namespace: wasmcloud
-      package: keyvalue
-      interfaces: [store]
-      version: 0.2.0
+      package: nats
+      interfaces: [kv, kv-admin, types]
+      version: 0.1.4
       config:
-        # Lasts as long as `wash dev`. This backend does not support TTLs.
-        backend: in-memory
-    - namespace: wasmcloud
-      package: postgres
-      interfaces: [query, types]
-      version: 0.2.0
-      config:
-        database: unused
+        servers: nats://127.0.0.1:4222
+        bucket-allow: wasmchain
+        bucket-create-allow: wasmchain
+        bucket-max-bytes: "104857600"
 workload:
   environment:
     config:

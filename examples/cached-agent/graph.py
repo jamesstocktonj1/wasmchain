@@ -13,10 +13,11 @@ from langchain_ollama import ChatOllama
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import CachePolicy
 
-from wasmchain.cache import WasmKeyValueCache, WasmKeyValueNodeCache
+from wasmchain.cache import WasmNatsCache, WasmNatsNodeCache
 
-# No TTL: the in-memory backend of `wash dev` rejects one.
-_llm_cache = WasmKeyValueCache()
+# Entries expire after TTL seconds.
+_TTL = 60
+_llm_cache = WasmNatsCache(ttl=_TTL)
 
 
 class State(TypedDict):
@@ -48,9 +49,9 @@ async def _answer(state: State) -> dict:
 _builder = StateGraph(State)
 # Only the question decides whether a cached result applies.
 _builder.add_node("research", _research, cache_policy=CachePolicy(
-    key_func=lambda state: state["question"]))
+    key_func=lambda state: state["question"], ttl=_TTL))
 _builder.add_node("answer", _answer)
 _builder.add_edge(START, "research")
 _builder.add_edge("research", "answer")
 _builder.add_edge("answer", END)
-graph = _builder.compile(cache=WasmKeyValueNodeCache())
+graph = _builder.compile(cache=WasmNatsNodeCache())
