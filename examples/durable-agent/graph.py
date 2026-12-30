@@ -1,4 +1,4 @@
-"""A three-step LangGraph graph whose progress is saved in Postgres.
+"""A three-step LangGraph graph whose progress is saved in NATS KV.
 
 ``flaky`` fails half the time. Sending the same request again resumes there,
 without repeating ``plan``.
@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from langgraph.graph import END, START, MessagesState, StateGraph
 
-from wasmchain.durable import WasmPostgresSaver
+from wasmchain.durable import WasmNatsSaver
 
 
 class State(MessagesState):
@@ -58,4 +58,5 @@ _builder.add_edge(START, "plan")
 _builder.add_edge("plan", "flaky")
 _builder.add_edge("flaky", "answer")
 _builder.add_edge("answer", END)
-graph = _builder.compile(checkpointer=WasmPostgresSaver())
+# Threads are forgotten a day after their last step.
+graph = _builder.compile(checkpointer=WasmNatsSaver(ttl=24 * 60 * 60))
