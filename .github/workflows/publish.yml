@@ -56,6 +56,9 @@ jobs:
     name: build-examples (${{ matrix.example }})
     needs: build
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +90,22 @@ jobs:
           path: dist/*.wasm
           if-no-files-found: error
 
-  # Separate from the build, which runs third-party code, so only this can write.
+      - uses: wasmCloud/setup-wash-action@47756fa211cc82f392c57e39504f43ef46fc0b3e # v2.1.0
+        with:
+          wash-version: v2.14.0
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Push the OCI artifact
+        env:
+          EXAMPLE: ${{ matrix.example }}
+        run: wash oci push "ghcr.io/$GITHUB_REPOSITORY/$EXAMPLE:$GITHUB_REF_NAME" "dist/$EXAMPLE.wasm"
+
+  # Separate from the build, which runs third-party code, to hold contents: write.
   release:
     needs: [publish, build-examples]
     runs-on: ubuntu-24.04
