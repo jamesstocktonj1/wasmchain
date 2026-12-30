@@ -149,7 +149,8 @@ workflow can also be run by hand, with the release tag as its input.
 
 Pushing a `v*` tag builds the package and publishes it to PyPI
 (`.github/workflows/publish.yml`). The tag must match the version in
-`pyproject.toml`:
+`pyproject.toml`. It then creates a GitHub Release with each example built as
+`<example>.wasm`; add new examples to the `build-examples` matrix.
 
 ```sh
 uv version --bump patch   # or set it by hand, then commit
