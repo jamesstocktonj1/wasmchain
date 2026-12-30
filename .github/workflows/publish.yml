@@ -50,7 +50,8 @@ jobs:
           name: dist
           path: dist/
 
-      - run: uv publish
+      # Not releasing to PyPI yet.
+      # - run: uv publish
 
   build-examples:
     name: build-examples (${{ matrix.example }})

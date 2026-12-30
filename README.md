@@ -147,6 +147,8 @@ workflow can also be run by hand, with the release tag as its input.
 
 ## Releasing
 
+PyPI publishing is off for now: `uv publish` is commented out in the workflow.
+
 Pushing a `v*` tag builds the package and publishes it to PyPI
 (`.github/workflows/publish.yml`). The tag must match the version in
 `pyproject.toml`. It then creates a GitHub Release with each example built as
