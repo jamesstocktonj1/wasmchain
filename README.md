@@ -1,180 +1,181 @@
 # wasmchain
 
-Utilities for running [LangChain](https://github.com/langchain-ai/langchain) and
-[LangGraph](https://github.com/langchain-ai/langgraph) in WebAssembly components.
+Run [LangChain](https://github.com/langchain-ai/langchain) and
+[LangGraph](https://github.com/langchain-ai/langgraph) agents as WebAssembly
+components.
 
-## Layout
+Write your agent with the libraries you already use, and build it into a single
+`.wasm` file that runs sandboxed on a [wasmCloud](https://wasmcloud.com) host.
 
-- `src/wasmchain/__init__.py`: `import wasmchain` patches asyncio and HTTP, and
-  preloads the framework packages
-- `src/wasmchain/preload.py`: imports whole packages at build time
-- `src/wasmchain/shims/wasi_http.py`: routes `httpx` through `wasi:http/client`
-- `src/wasmchain/shims/wasi_asyncio.py`: fills the gaps in the guest's asyncio loop
-- `src/wasmchain/shims/_ssl.py`, `jiter.py`: build-time stand-ins for native modules
-- `src/wasmchain/nats.py`: a wrapper around `wasmcloud:nats/kv@0.1.4`
-- `src/wasmchain/durable/`: a LangGraph checkpointer over NATS KV
-- `src/wasmchain/cache/`: LangChain and LangGraph caches over NATS KV
-- `src/wasmchain/wit/`: the `wasmchain` world (`wasi:http/service@0.3.0`, and
-  `wasmcloud:nats/kv` and `kv-admin@0.1.4`) and its dependencies
+- **Your usual code.** `import wasmchain` adapts asyncio and `httpx` to the
+  WebAssembly guest, so async agents and graphs work as written
+  ([how](docs/SHIMS.md)).
+- **One-command builds.** `wasmchain build app` installs your locked
+  dependencies for WebAssembly and packages them with your code.
+- **Native dependencies included.** `pydantic-core`, `cryptography` and other
+  packages PyPI doesn't ship for WebAssembly are [prebuilt here](docs/WHEELS.md).
+- **Durable execution.** A LangGraph checkpointer over NATS lets an interrupted
+  run [resume where it stopped](docs/STORAGE.md#durable-execution).
+- **Caching.** [Cache model responses and node results](docs/STORAGE.md#caching)
+  in NATS, shared between requests.
+- **No sockets or TLS in the guest.** Outbound HTTP goes through `wasi:http`, so
+  the host makes every request.
 
-## CLI
+wasmchain is pre-alpha and not yet on PyPI.
 
-`wasmchain[cli]` adds what is needed to build a function:
+## A simple agent
 
-```sh
-wasmchain build app             # -> build/app.wasm
-wasmchain bindings              # typed bindings for editor completion
-```
+An agent with one tool, served over HTTP. You need:
 
-`build` installs the project's locked dependencies (or `--group <name>`) for
-`wasm32-wasip3`. It needs a `uv.lock`. Say where the wasm wheels come from:
+- [`uv`](https://docs.astral.sh/uv/) (a recent version, to get Python 3.15)
+- [`wash`](https://wasmcloud.com) 2.14
+- the [`gh`](https://cli.github.com) CLI, logged in, to download the wheels
+- a [NATS](https://nats.io) server 2.11+ with JetStream (`nats-server -js`)
+- [Ollama](https://ollama.com) with `qwen3:0.6b`
 
-```sh
-wasmchain build app --release wheels-v0.0.0   # a GitHub release of this repo
-wasmchain build app --find-links dist         # a local directory
-```
-
-`--release` downloads with the [`gh`](https://cli.github.com) CLI, which must be
-logged in, into `build/wheels/`; `OWNER/REPO@TAG` picks another repository.
-`--extra-index-url` also works.
-
-The component needs a host with WASI 0.3 and `wasmcloud:nats@0.1.4`, such as
-wasmCloud (`wash dev`). Every component imports NATS, even if it does not use
-it, so `wasmtime serve` cannot run one and a host must offer it (see the
-examples' `.wash/config.yaml`).
-
-## Examples
-
-- [`examples/basic-graph`](examples/basic-graph/): a LangGraph graph served over
-  `wasi:http` as a WebAssembly component
-- [`examples/basic-agent`](examples/basic-agent/): the same function written as
-  a LangChain agent (`create_agent`)
-- [`examples/durable-agent`](examples/durable-agent/): a chat whose progress is
-  saved in NATS KV, so an interrupted run resumes (see
-  [Durable execution](#durable-execution))
-- [`examples/cached-agent`](examples/cached-agent/): a graph whose node results
-  and model responses are cached (see [Caching](#caching))
+Create a project. The versions pinned here are the ones the
+[`wheels-v0.0.0` release](docs/WHEELS.md) provides:
 
 ```sh
-uv sync --group examples        # optional: for editor completion
-cd examples/basic-graph        # or examples/basic-agent
-make build                      # -> build/app.wasm
+uv init --bare --python 3.15 hello && cd hello
+uv add --dev "wasmchain[cli] @ git+https://github.com/jamesstocktonj1/wasmchain"
+uv add langchain langchain-ollama \
+  pydantic-core==2.50.5 pyyaml==6.0.4 uuid-utils==0.20.0 \
+  xxhash==4.1.0 ormsgpack==1.13.1 meteorjson==3.13.0
 ```
 
-The `make run` targets of the two basic examples use `wasmtime serve`, which no
-longer works (see [CLI](#cli)).
-
-`make build` installs the `examples` dependency group for `wasm32-wasip3`. Native
-wheels come from this repo's `wheels-v0.0.0` release (see [Wheels](#wheels));
-their versions must match `uv.lock`. To use a different source:
-
-```sh
-make build WHEEL_SOURCE="--find-links ../../dist"   # wheels built locally
-```
-
-## Durable execution
-
-Needs [`wash`](https://wasmcloud.com) 2.14, Docker Compose and an Ollama server
-with `qwen3:0.6b`.
-
-```sh
-docker compose -f examples/docker-compose.yml up -d    # NATS, for both examples
-cd examples/durable-agent
-make run
-curl localhost:8000 -d '{"thread_id":"t1","message":"Hello","request_id":"r1"}'
-```
-
-The graph's `flaky` step fails half the time, so some requests return a 500.
-Send the same body again if a request fails: an unfinished run resumes at the
-step it stopped in, and the message is not added twice. To try it, set
-`STEP_DELAY` to `"30"` in `.wash/config.yaml`, stop `wash dev` during a request,
-start it again and repeat the request. The thread stays busy (409) until the
-dead run's lease expires, 60 seconds after its last completed step.
-
-- `WasmNatsSaver(ttl=...)` forgets checkpoints after that many seconds. The
-  example keeps them for a day.
-- A checkpoint must fit in one NATS message (1 MiB by default).
-- Nothing restarts a crashed run until a client calls again.
-- An interrupted step runs again, so tools with side effects must be idempotent.
-- Each checkpoint holds the full state, so long threads grow quickly.
-
-## Caching
+`agent.py` is ordinary LangChain:
 
 ```python
-from wasmchain.cache import WasmNatsCache, WasmNatsNodeCache
+import os
 
-model = ChatOllama(model="qwen3:0.6b", cache=WasmNatsCache(ttl=60))  # model responses
-graph = builder.compile(cache=WasmNatsNodeCache())                   # node results
+from langchain.agents import create_agent
+from langchain_ollama import ChatOllama
+
+
+def get_weather(city: str) -> str:
+    """Get the weather for a city."""
+    return f"It is sunny in {city}."
+
+
+async def ask(question: str) -> str:
+    # Build the model here: module-level code runs at build time, with no environment.
+    model = ChatOllama(model="qwen3:0.6b", base_url=os.environ["OLLAMA_BASE_URL"])
+    agent = create_agent(model, tools=[get_weather])
+    result = await agent.ainvoke({"messages": [{"role": "user", "content": question}]})
+    return result["messages"][-1].text
 ```
 
-A node is only cached if it has a `CachePolicy`, whose `ttl` sets when its
-results expire. To try both, with `wash` 2.14, Docker Compose and an Ollama
-server with `qwen3:0.6b`:
+`app.py` serves it over `wasi:http`:
+
+```python
+import wasmchain  # noqa: F401, I001 - must be the first import
+import componentize_py_async_support
+import wit
+from wit.exports.wasi.http_v0_3 import Handler, handler
+from wit.imports.wasi.http_v0_3.types import Fields, Request, Response
+
+from agent import ask
+from wasmchain.shims import wasi_http
+
+
+@handler.guest
+class HttpHandler(Handler):
+    async def handle(self, request: Request) -> Response:
+        reply = await ask("What's the weather in London?")
+        tx, rx = wit.byte_stream()
+        response = Response.new(Fields(), rx, wasi_http.trailers_future())[0]
+        # The host reads the body after it has the response, so write it in the background.
+        componentize_py_async_support.spawn(wasi_http.write_body(tx, reply.encode()))
+        return response
+```
+
+`.wash/config.yaml` tells the host what the component may use:
+
+```yaml
+build:
+  command: uv run wasmchain build app --release wheels-v0.0.0
+  component_path: build/app.wasm
+dev:
+  address: 127.0.0.1:8000
+  environment:
+    # The component is over the default limit of 1 MiB per instance.
+    WASMTIME_POOLING_MAX_COMPONENT_INSTANCE_SIZE: "2097152"
+  host_interfaces:
+    # Every wasmchain component imports NATS, so the host must offer it.
+    - namespace: wasmcloud
+      package: nats
+      interfaces: [kv, kv-admin, types]
+      version: 0.1.4
+      config:
+        servers: nats://127.0.0.1:4222
+        bucket-allow: wasmchain
+        bucket-create-allow: wasmchain
+        bucket-max-bytes: "104857600"
+workload:
+  environment:
+    config:
+      # The host's loopback; 127.0.0.1 would be the component's own.
+      OLLAMA_BASE_URL: http://host.wasmcloud.internal:11434
+  allowedHostLoopbackPorts:
+    - 11434
+```
+
+Build and run it, then call it from another terminal:
 
 ```sh
-docker compose -f examples/docker-compose.yml up -d    # if not already running
-cd examples/cached-agent
-make run
-curl localhost:8000 -d 'What is the capital of France?'   # ask it twice
+wash dev
+curl localhost:8000
 ```
 
-- Use the async methods (`ainvoke`); `astream` on a model bypasses the cache.
-- Both take `bucket` and `prefix`.
-- A failed operation raises `NatsError`; it is not treated as a cache miss.
+## Documentation
 
-## NATS
+- [Storage](docs/STORAGE.md): durable execution, caching and NATS setup
+- [Wheels](docs/WHEELS.md): where native packages come from and how to build them
+- [Shims](docs/SHIMS.md): what is patched in the guest, and what doesn't work
+- [Releasing](docs/RELEASING.md): publishing a new version
 
-The NATS classes need a server 2.11 or newer with JetStream, for per-key TTLs.
-They create their bucket (`wasmchain` by default) if it is missing, so the
-binding needs it in `bucket-allow` and `bucket-create-allow`. A bucket you create
-yourself must allow per-message TTLs. TTLs are whole seconds, at least one.
+More examples:
 
-## Wheels
+| Example | Shows |
+|---|---|
+| [`basic-graph`](examples/basic-graph/) | a LangGraph graph served over HTTP |
+| [`basic-agent`](examples/basic-agent/) | the same function as a LangChain agent |
+| [`durable-agent`](examples/durable-agent/) | a chat that resumes interrupted runs |
+| [`cached-agent`](examples/cached-agent/) | cached node results and model responses |
 
-PyPI ships no `wasm32-wasip3` builds of some native packages that LangChain
-needs, so they are cross-compiled here. Each `wheels/<package>/Makefile` says
-what to build.
+## How to contribute
 
-Building needs Linux, WASI SDK 35 (at `/opt/wasi-sdk`, or set
-`WASI_SDK_PATH`), Rust with the `wasm32-wasip3` target, `uv`, `curl` and
-`make`.
+Bug reports and pull requests are welcome. Please
+[open an issue](https://github.com/jamesstocktonj1/wasmchain/issues) before
+starting a large change.
+
+The repository is laid out as:
+
+| Path | Contents |
+|---|---|
+| `src/wasmchain/` | the guest library: shims, NATS, durability, caches, WIT |
+| `src/wasmchain_cli/` | the `wasmchain` command |
+| `examples/` | example components |
+| `wheels/`, `scripts/` | cross-compilation of native packages |
+
+Set up and lint, as CI does:
 
 ```sh
-make                    # every wheel -> dist/
-make PACKAGES=xxhash    # only some
-make clean              # remove dist/ and the build cache
+uv sync --group examples       # includes the CLI and editor completion
+uvx ruff@0.17.8 check src/
 ```
 
-Run `make clean` after changing the Python or WASI SDK version.
-
-Pushing a `wheels-v*` tag builds every package and attaches the wheels and
-`SHA256SUMS` to a GitHub Release (`.github/workflows/publish-wheels.yaml`). The
-workflow can also be run by hand, with the release tag as its input.
-
-## Releasing
-
-PyPI publishing is off for now: `uv publish` is commented out in the workflow.
-
-Pushing a `v*` tag builds the package and publishes it to PyPI
-(`.github/workflows/publish.yml`). The tag must match the version in
-`pyproject.toml`. It then creates a GitHub Release with each example built as
-`<example>.wasm`, and pushes each to
-`ghcr.io/jamesstocktonj1/wasmchain/<example>:<tag>`; add new examples to the
-`build-examples` matrix.
+There is no test suite yet, so check a change by building and running an example
+that uses it:
 
 ```sh
-uv version --bump patch   # or set it by hand, then commit
-git tag v0.1.1
-git push origin main v0.1.1
+cd examples/basic-graph
+make build                                          # -> build/app.wasm
+make build WHEEL_SOURCE="--find-links ../../dist"   # with locally built wheels
 ```
 
-Publishing uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/),
-so no token is stored. Before the first release, add a (pending) publisher on PyPI:
-
-| Field       | Value             |
-|-------------|-------------------|
-| Project     | `wasmchain`       |
-| Owner       | `jamesstocktonj1` |
-| Repository  | `wasmchain`       |
-| Workflow    | `publish.yml`     |
-| Environment | `pypi`            |
+`durable-agent` and `cached-agent` run with `make run`, after starting NATS with
+`docker compose -f examples/docker-compose.yml up -d`. The `make run` targets of
+the two basic examples use `wasmtime serve`, which can't run them because it
+doesn't offer NATS.
