@@ -80,6 +80,10 @@ uv run wasmchain build app --release wheels-v0.0.0
 See [`examples/basic-agent`](examples/basic-agent/) for the full code and how to
 run it.
 
+> [!NOTE]
+> Other providers, such as `langchain_anthropic` and `langchain_google_genai`
+> (Google Gemini), work too, provided `import wasmchain` comes **first**.
+
 ## Documentation
 
 - [Storage](docs/STORAGE.md): durable execution, caching and NATS setup
