@@ -3,6 +3,10 @@
 PyPI ships no `wasm32-wasip3` builds of some native packages that LangChain
 needs, so they are cross-compiled here and attached to GitHub releases.
 
+The approach to cross-compiling them was inspired by
+[partite-ai/particle-python-wheels](https://github.com/partite-ai/particle-python-wheels),
+itself a fork of [dicej/wasi-wheels](https://github.com/dicej/wasi-wheels).
+
 | Package | Version in `wheels-v0.0.0` |
 |---|---|
 | `cryptography` | 51.0.1 |
@@ -21,7 +25,8 @@ and the build then fails with no matching distribution. Pin the versions above
 for the packages your project depends on, directly or indirectly:
 
 ```sh
-uv add pydantic-core==2.50.5 pyyaml==6.0.4 uuid-utils==0.20.0
+uv add pydantic-core==2.50.5 pyyaml==6.0.4 uuid-utils==0.20.0 \
+  xxhash==4.1.0 ormsgpack==1.13.1 meteorjson==3.13.0
 ```
 
 Then tell the build where the wheels are:

@@ -23,18 +23,17 @@ Write your agent with the libraries you already use, and build it into a single
 
 wasmchain is pre-alpha and not yet on PyPI.
 
-## A simple agent
+## Getting Started
 
-Add the dependencies to a Python 3.15 project, such as one made with
-`uv init --bare --python 3.15`. The pinned versions are the ones with
-[prebuilt wheels](docs/WHEELS.md):
+Add wasmchain to a Python 3.15 project, such as one made with
+`uv init --bare --python 3.15`:
 
 ```sh
 uv add --dev "wasmchain[cli] @ git+https://github.com/jamesstocktonj1/wasmchain"
-uv add langchain langchain-ollama \
-  pydantic-core==2.50.5 pyyaml==6.0.4 uuid-utils==0.20.0 \
-  xxhash==4.1.0 ormsgpack==1.13.1 meteorjson==3.13.0
 ```
+
+Add the LangChain packages you use too. Some of their dependencies need
+[pinned versions](docs/WHEELS.md#using-them).
 
 Then write your agent in `app.py`:
 
