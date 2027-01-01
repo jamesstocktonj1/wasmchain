@@ -25,32 +25,24 @@ wasmchain is pre-alpha and not yet on PyPI.
 
 ## A simple agent
 
-An agent with one tool, served over HTTP. You need:
-
-- [`uv`](https://docs.astral.sh/uv/) (a recent version, to get Python 3.15)
-- [`wash`](https://wasmcloud.com) 2.14
-- the [`gh`](https://cli.github.com) CLI, logged in, to download the wheels
-- a [NATS](https://nats.io) server 2.11+ with JetStream (`nats-server -js`)
-- [Ollama](https://ollama.com) with `qwen3:0.6b`
-
-Create a project. The versions pinned here are the ones the
-[`wheels-v0.0.0` release](docs/WHEELS.md) provides:
+Add the dependencies to a Python 3.15 project, such as one made with
+`uv init --bare --python 3.15`. The pinned versions are the ones with
+[prebuilt wheels](docs/WHEELS.md):
 
 ```sh
-uv init --bare --python 3.15 hello && cd hello
 uv add --dev "wasmchain[cli] @ git+https://github.com/jamesstocktonj1/wasmchain"
 uv add langchain langchain-ollama \
   pydantic-core==2.50.5 pyyaml==6.0.4 uuid-utils==0.20.0 \
   xxhash==4.1.0 ormsgpack==1.13.1 meteorjson==3.13.0
 ```
 
-`agent.py` is ordinary LangChain:
+Then write your agent in `app.py`:
 
 ```python
-import os
-
+import wasmchain  # noqa: F401, I001 - must be the first import
 from langchain.agents import create_agent
 from langchain_ollama import ChatOllama
+...
 
 
 def get_weather(city: str) -> str:
@@ -60,23 +52,13 @@ def get_weather(city: str) -> str:
 
 async def ask(question: str) -> str:
     # Build the model here: module-level code runs at build time, with no environment.
-    model = ChatOllama(model="qwen3:0.6b", base_url=os.environ["OLLAMA_BASE_URL"])
+    model = ChatOllama(
+        model="qwen3:0.6b",
+        base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
+    )
     agent = create_agent(model, tools=[get_weather])
     result = await agent.ainvoke({"messages": [{"role": "user", "content": question}]})
     return result["messages"][-1].text
-```
-
-`app.py` serves it over `wasi:http`:
-
-```python
-import wasmchain  # noqa: F401, I001 - must be the first import
-import componentize_py_async_support
-import wit
-from wit.exports.wasi.http_v0_3 import Handler, handler
-from wit.imports.wasi.http_v0_3.types import Fields, Request, Response
-
-from agent import ask
-from wasmchain.shims import wasi_http
 
 
 @handler.guest
@@ -90,43 +72,14 @@ class HttpHandler(Handler):
         return response
 ```
 
-`.wash/config.yaml` tells the host what the component may use:
-
-```yaml
-build:
-  command: uv run wasmchain build app --release wheels-v0.0.0
-  component_path: build/app.wasm
-dev:
-  address: 127.0.0.1:8000
-  environment:
-    # The component is over the default limit of 1 MiB per instance.
-    WASMTIME_POOLING_MAX_COMPONENT_INSTANCE_SIZE: "2097152"
-  host_interfaces:
-    # Every wasmchain component imports NATS, so the host must offer it.
-    - namespace: wasmcloud
-      package: nats
-      interfaces: [kv, kv-admin, types]
-      version: 0.1.4
-      config:
-        servers: nats://127.0.0.1:4222
-        bucket-allow: wasmchain
-        bucket-create-allow: wasmchain
-        bucket-max-bytes: "104857600"
-workload:
-  environment:
-    config:
-      # The host's loopback; 127.0.0.1 would be the component's own.
-      OLLAMA_BASE_URL: http://host.wasmcloud.internal:11434
-  allowedHostLoopbackPorts:
-    - 11434
-```
-
-Build and run it, then call it from another terminal:
+Build this function with:
 
 ```sh
-wash dev
-curl localhost:8000
+uv run wasmchain build app --release wheels-v0.0.0
 ```
+
+See [`examples/basic-agent`](examples/basic-agent/) for the full code and how to
+run it.
 
 ## Documentation
 
@@ -175,7 +128,4 @@ make build                                          # -> build/app.wasm
 make build WHEEL_SOURCE="--find-links ../../dist"   # with locally built wheels
 ```
 
-`durable-agent` and `cached-agent` run with `make run`, after starting NATS with
-`docker compose -f examples/docker-compose.yml up -d`. The `make run` targets of
-the two basic examples use `wasmtime serve`, which can't run them because it
-doesn't offer NATS.
+Each example's README says how to run it.

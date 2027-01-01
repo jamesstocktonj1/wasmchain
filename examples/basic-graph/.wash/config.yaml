@@ -1,0 +1,25 @@
+build:
+  command: make build
+  component_path: build/app.wasm
+dev:
+  address: 127.0.0.1:8000
+  environment:
+    # The component is just over the default limit of 1 MiB.
+    WASMTIME_POOLING_MAX_COMPONENT_INSTANCE_SIZE: "2097152"
+  host_interfaces:
+    - namespace: wasmcloud
+      package: nats
+      interfaces: [kv, kv-admin, types]
+      version: 0.1.4
+      config:
+        servers: nats://127.0.0.1:4222
+        bucket-allow: wasmchain
+        bucket-create-allow: wasmchain
+        bucket-max-bytes: "104857600"
+workload:
+  environment:
+    config:
+      # The host's loopback; 127.0.0.1 would be the component's own.
+      OLLAMA_BASE_URL: http://host.wasmcloud.internal:11434
+  allowedHostLoopbackPorts:
+    - 11434
